@@ -1,27 +1,20 @@
-# ECHOES OF THE LAST
+# ECHOES OF THE LAST — Chapter 1 prototype
 
-Готовый прототип игры в жанре survival / exploration / horror для Godot 4.
+A small, immediately playable Godot 4 demo of the survival/exploration concept.
 
-## Запуск
-1. Установите Godot 4.3 или новее.
-2. Откройте папку репозитория через Godot Project Manager.
-3. Нажмите F6 или Run Project.
+## Run it
+1. Install Godot 4.3 or later.
+2. Open `project.godot` in Godot Project Manager (or import this repository folder).
+3. Press **F6 / Run Project**.
 
-## Управление
-- WASD или стрелки — движение.
-- E — взаимодействие.
-- Q — переключить Эхо-проход.
-- Escape — сохранить игру.
+## Controls
+- **WASD / arrows** — move
+- **E** — collect nearby item or repair the train
+- **Q** — spend Echo energy to switch timeline
+- **F5** — save
+- **F9** — load
 
-## Что реализовано
-- 2D Pixel Art сцена с камерой и погодой
-- Локомотив и вагон базы
-- Персонаж с перемещением
-- Станция с ресурсами
-- Система Эхо Present / Echo
-- Энергия Эхо
-- Сбор металла и топлива
-- Противник Повторитель
-- Базовое здоровье и урон
-- Сохранение данных в JSON
-- Интерфейс ресурсов и подсказок
+## Chapter 1 objective
+Search the ruined station for two metal parts in the present and two Echo shards in the Echo timeline. The Repeaters hunt you while the Echo is active. Return to the train and press **E** nearby to restore its engine. Completing the repair finishes this demo chapter.
+
+This is a playable prototype, not the promised full 10–20 hour release. It uses generated pixel-like shapes and has no external assets, so it can be opened and played immediately after importing into Godot.
