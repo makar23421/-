@@ -1,0 +1,28 @@
+[gd_project]
+config_version=5
+
+[application]
+config/name="Echoes of the Last"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.3", "Forward Plus")
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+textures/canvas_textures/default_texture_filter=0
+renderer/render_method="gl_compatibility"
+
+audio/driver/enable_input=false
+
+[input]
+move_left={"deadzone":0.5,"events":[{"physical_keycode":65,"type":"InputEventKey"},{"physical_keycode":4194311,"type":"InputEventKey"}]}
+move_right={"deadzone":0.5,"events":[{"physical_keycode":68,"type":"InputEventKey"},{"physical_keycode":4194312,"type":"InputEventKey"}]}
+move_up={"deadzone":0.5,"events":[{"physical_keycode":87,"type":"InputEventKey"},{"physical_keycode":4194318,"type":"InputEventKey"}]}
+move_down={"deadzone":0.5,"events":[{"physical_keycode":83,"type":"InputEventKey"},{"physical_keycode":4194322,"type":"InputEventKey"}]}
+interact={"deadzone":0.5,"events":[{"physical_keycode":69,"type":"InputEventKey"}]}
+echo_scan={"deadzone":0.5,"events":[{"physical_keycode":81,"type":"InputEventKey"}]}
+save={"deadzone":0.5,"events":[{"physical_keycode":4194305,"type":"InputEventKey"}]}
