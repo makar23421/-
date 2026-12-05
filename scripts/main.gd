@@ -2,7 +2,6 @@ extends Node2D
 
 const PlayerScript = preload("res://scripts/player.gd")
 const EnemyScript = preload("res://scripts/enemy.gd")
-
 const SAVE_PATH := "user://echoes_save.json"
 const TRAIN_X := -500.0
 const STATION_X := 520.0
@@ -13,10 +12,8 @@ var metal := 0
 var fuel := 3
 var echo_shards := 0
 var repaired := false
-var game_won := false
 var player: CharacterBody2D
 var enemy: CharacterBody2D
-var hud: CanvasLayer
 var status_label: Label
 var objective_label: Label
 var toast_label: Label
@@ -27,14 +24,13 @@ var echo_station: Node2D
 var present_bridge: Node2D
 var echo_bridge: Node2D
 var train_marker: Node2D
-var station_marker: Node2D
 
 func _ready() -> void:
 	create_world()
-	load_game()
 	create_ui()
+	load_game()
 	refresh_echo()
-	show_toast("Добро пожаловать на последний маршрут. Найдите детали на станции.")
+	show_toast("Последний маршрут. Найдите детали на станции.")
 
 func create_world() -> void:
 	var background := ColorRect.new()
@@ -43,7 +39,6 @@ func create_world() -> void:
 	background.color = Color("111725")
 	add_child(background)
 
-	# Distant ruined skyline.
 	for i in range(24):
 		var building := ColorRect.new()
 		building.position = Vector2(-1100 + i * 145, 85 - randf_range(0, 100))
@@ -75,24 +70,11 @@ func create_train() -> void:
 		var wagon := Node2D.new()
 		wagon.position = Vector2(TRAIN_X - 180 + i * 205, 255)
 		add_child(wagon)
-		var body := ColorRect.new()
-		body.position = Vector2(-92, -54)
-		body.size = Vector2(184, 104)
-		body.color = Color("a9473d") if i == 0 else Color("405b70")
-		wagon.add_child(body)
-		var window := ColorRect.new()
-		window.position = Vector2(-55, -34)
-		window.size = Vector2(42, 30)
-		window.color = Color("f6c875")
-		wagon.add_child(window)
+		add_visual(wagon, Vector2(-92, -54), Vector2(184, 104), Color("a9473d") if i == 0 else Color("405b70"))
+		add_visual(wagon, Vector2(-55, -34), Vector2(42, 30), Color("f6c875"))
 		for wheel_x in [-58.0, 54.0]:
-			var wheel := ColorRect.new()
-			wheel.position = Vector2(wheel_x, 42)
-			wheel.size = Vector2(28, 28)
-			wheel.color = Color("151922")
-			wagon.add_child(wheel)
-	var title := make_label("ПОСЛЕДНИЙ ПОЕЗД", Vector2(TRAIN_X - 240, 145), 18, Color("f6c875"))
-	add_child(title)
+			add_visual(wagon, Vector2(wheel_x, 42), Vector2(28, 28), Color("151922"))
+	add_child(make_label("ПОСЛЕДНИЙ ПОЕЗД", Vector2(TRAIN_X - 240, 145), 18, Color("f6c875")))
 	train_marker = Node2D.new()
 	train_marker.position = Vector2(TRAIN_X, 280)
 	add_child(train_marker)
@@ -101,51 +83,28 @@ func create_station() -> void:
 	present_station = Node2D.new()
 	present_station.position = Vector2(STATION_X, 170)
 	add_child(present_station)
-	var building := ColorRect.new()
-	building.position = Vector2(-155, 0)
-	building.size = Vector2(310, 130)
-	building.color = Color("303a4a")
-	present_station.add_child(building)
-	var roof := ColorRect.new()
-	roof.position = Vector2(-170, -18)
-	roof.size = Vector2(340, 24)
-	roof.color = Color("566174")
-	present_station.add_child(roof)
-	var sign := make_label("СТАНЦИЯ 09", Vector2(-86, 24), 22, Color("d6d8d1"))
-	present_station.add_child(sign)
+	add_visual(present_station, Vector2(-155, 0), Vector2(310, 130), Color("303a4a"))
+	add_visual(present_station, Vector2(-170, -18), Vector2(340, 24), Color("566174"))
+	present_station.add_child(make_label("СТАНЦИЯ 09", Vector2(-86, 24), 22, Color("d6d8d1")))
 
 	echo_station = Node2D.new()
 	echo_station.position = present_station.position
 	add_child(echo_station)
-	var echo_glow := ColorRect.new()
-	echo_glow.position = Vector2(-155, 0)
-	echo_glow.size = Vector2(310, 130)
-	echo_glow.color = Color(0.12, 0.55, 0.83, 0.38)
-	echo_station.add_child(echo_glow)
+	add_visual(echo_station, Vector2(-155, 0), Vector2(310, 130), Color(0.12, 0.55, 0.83, 0.38))
 	for i in range(4):
-		var ghost := ColorRect.new()
-		ghost.position = Vector2(-115 + i * 68, 46)
-		ghost.size = Vector2(18, 54)
-		ghost.color = Color(0.55, 0.88, 1.0, 0.75)
-		echo_station.add_child(ghost)
-	var echo_text := make_label("ЭХО: 1987", Vector2(-74, 10), 18, Color("a9eaff"))
-	echo_station.add_child(echo_text)
+		add_visual(echo_station, Vector2(-115 + i * 68, 46), Vector2(18, 54), Color(0.55, 0.88, 1.0, 0.75))
+	echo_station.add_child(make_label("ЭХО: 1987", Vector2(-74, 10), 18, Color("a9eaff")))
 
 	present_bridge = Node2D.new()
 	present_bridge.position = Vector2(990, 286)
 	add_child(present_bridge)
 	add_visual(present_bridge, Vector2(-125, -12), Vector2(250, 24), Color("38333b"))
-	var broken := make_label("МОСТ РАЗРУШЕН", Vector2(-92, -54), 14, Color("e59482"))
-	present_bridge.add_child(broken)
+	present_bridge.add_child(make_label("МОСТ РАЗРУШЕН", Vector2(-92, -54), 14, Color("e59482")))
 	echo_bridge = Node2D.new()
 	echo_bridge.position = present_bridge.position
 	add_child(echo_bridge)
 	add_visual(echo_bridge, Vector2(-125, -12), Vector2(250, 24), Color("6fc6dc"))
-	var whole := make_label("МОСТ В ПРОШЛОМ", Vector2(-84, -54), 14, Color("a9eaff"))
-	echo_bridge.add_child(whole)
-	station_marker = Node2D.new()
-	station_marker.position = Vector2(STATION_X, 280)
-	add_child(station_marker)
+	echo_bridge.add_child(make_label("МОСТ В ПРОШЛОМ", Vector2(-84, -54), 14, Color("a9eaff")))
 
 func create_resources() -> void:
 	make_pickup("metal", Vector2(420, 285), "МЕТАЛЛ")
@@ -157,13 +116,9 @@ func create_resources() -> void:
 func make_pickup(kind: String, at: Vector2, caption: String, echo_only := false) -> void:
 	var item := Node2D.new()
 	item.position = at
-	item.set_meta("kind", kind)
-	item.set_meta("caption", caption)
-	item.set_meta("echo_only", echo_only)
 	var color := Color("f0b858") if kind == "metal" else (Color("ec7651") if kind == "fuel" else Color("76ddff"))
 	add_visual(item, Vector2(-11, -11), Vector2(22, 22), color)
-	var name_label := make_label(caption, Vector2(-35, -38), 11, color)
-	item.add_child(name_label)
+	item.add_child(make_label(caption, Vector2(-35, -38), 11, color))
 	add_child(item)
 	pickups.append({"node": item, "kind": kind, "echo_only": echo_only, "taken": false})
 
@@ -176,16 +131,8 @@ func create_player() -> void:
 	capsule.size = Vector2(22, 38)
 	shape.shape = capsule
 	player.add_child(shape)
-	var coat := ColorRect.new()
-	coat.position = Vector2(-11, -20)
-	coat.size = Vector2(22, 38)
-	coat.color = Color("d5b18a")
-	player.add_child(coat)
-	var scarf := ColorRect.new()
-	scarf.position = Vector2(-11, -4)
-	scarf.size = Vector2(22, 8)
-	scarf.color = Color("bc594c")
-	player.add_child(scarf)
+	add_visual(player, Vector2(-11, -20), Vector2(22, 38), Color("d5b18a"))
+	add_visual(player, Vector2(-11, -4), Vector2(22, 8), Color("bc594c"))
 	var camera := Camera2D.new()
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 5.0
@@ -206,16 +153,8 @@ func create_enemy() -> void:
 	rect.size = Vector2(28, 44)
 	shape.shape = rect
 	enemy.add_child(shape)
-	var body := ColorRect.new()
-	body.position = Vector2(-14, -22)
-	body.size = Vector2(28, 44)
-	body.color = Color("a9304a")
-	enemy.add_child(body)
-	var eye := ColorRect.new()
-	eye.position = Vector2(-7, -13)
-	eye.size = Vector2(14, 5)
-	eye.color = Color("ffcad0")
-	enemy.add_child(eye)
+	add_visual(enemy, Vector2(-14, -22), Vector2(28, 44), Color("a9304a"))
+	add_visual(enemy, Vector2(-7, -13), Vector2(14, 5), Color("ffcad0"))
 	add_child(enemy)
 
 func create_snow() -> void:
@@ -228,7 +167,7 @@ func create_snow() -> void:
 		add_child(flake)
 
 func create_ui() -> void:
-	hud = CanvasLayer.new()
+	var hud := CanvasLayer.new()
 	add_child(hud)
 	var panel := ColorRect.new()
 	panel.position = Vector2(16, 16)
@@ -264,8 +203,8 @@ func _process(delta: float) -> void:
 		if child is ColorRect and child.name.begins_with("snow_"):
 			child.position.y += 25.0 * delta
 			child.position.x += sin(Time.get_ticks_msec() * 0.001 + child.position.y) * 7.0 * delta
-			if child.position.y > 480:
-				child.position.y = -250
+			if child.position.y > 480.0:
+				child.position.y = -250.0
 	update_hud()
 
 func _input(event: InputEvent) -> void:
@@ -284,35 +223,33 @@ func interact() -> void:
 	var nearest: Dictionary = {}
 	var nearest_distance := 58.0
 	for pickup in pickups:
-		if pickup.taken or not is_instance_valid(pickup.node):
+		if pickup["taken"] or not is_instance_valid(pickup["node"]):
 			continue
-		if pickup.echo_only and not echo_active:
+		if pickup["echo_only"] and not echo_active:
 			continue
-		var distance: float = player.global_position.distance_to(pickup.node.global_position)
+		var distance: float = player.global_position.distance_to(pickup["node"].global_position)
 		if distance < nearest_distance:
 			nearest_distance = distance
 			nearest = pickup
 	if not nearest.is_empty():
 		collect_pickup(nearest)
 		return
-	if player.global_position.distance_to(train_marker.global_position) < 115:
-		if not repaired:
-			if metal >= 2 and echo_shards >= 2:
-				metal -= 2
-			repaired = true
-				game_won = true
-				show_toast("Двигатель восстановлен. Сигнал зовёт дальше… Демоверсия пройдена!")
-				else:
-				show_toast("Для ремонта нужно 2 металла и 2 осколка Эха.")
+	if player.global_position.distance_to(train_marker.global_position) < 115.0:
+		if repaired:
+			show_toast("Двигатель восстановлен. Это конец демоверсии.")
+		elif metal >= 2 and echo_shards >= 2:
+			metal -= 2
+		repaired = true
+			show_toast("Двигатель восстановлен. Сигнал зовёт дальше… Демоверсия пройдена!")
 		else:
-			show_toast("Поезд готов к следующему маршруту. Это конец демоверсии.")
+			show_toast("Для ремонта нужны 2 металла и 2 осколка Эха.")
 		return
-	show_toast("Здесь нечего взять. Ищите мерцающие предметы у станции.")
+	show_toast("Ищите предметы у станции. Осколки видны в слое Эха.")
 
 func collect_pickup(pickup: Dictionary) -> void:
-	pickup.taken = true
-	pickup.node.queue_free()
-	match pickup.kind:
+	pickup["taken"] = true
+	pickup["node"].queue_free()
+	match pickup["kind"]:
 		"metal":
 			metal += 1
 			show_toast("Металл получен.")
@@ -343,25 +280,28 @@ func refresh_echo() -> void:
 		enemy.visible = echo_active
 		enemy.set_physics_process(echo_active)
 	for pickup in pickups:
-		if pickup.taken or not is_instance_valid(pickup.node):
+		if pickup["taken"] or not is_instance_valid(pickup["node"]):
 			continue
-		pickup.node.visible = not pickup.echo_only or echo_active
+		pickup["node"].visible = not pickup["echo_only"] or echo_active
 
 func update_hud() -> void:
 	if not is_instance_valid(player):
 		return
 	status_label.text = "ЭХО: %s    ЭНЕРГИЯ: %d%%\nЗДОРОВЬЕ: %d    МЕТАЛЛ: %d\nОСКОЛКИ: %d/2    ТОПЛИВО: %d" % ["АКТИВНО" if echo_active else "НАСТОЯЩЕЕ", int(echo_energy), player.health, metal, echo_shards, fuel]
-	if game_won:
-		objective_label.text = "ГЛАВА 1 ЗАВЕРШЕНА\nНажмите E у поезда, чтобы продолжить."
+	if repaired:
+		objective_label.text = "ГЛАВА 1 ЗАВЕРШЕНА\nНажмите E у поезда."
 	elif metal >= 2 and echo_shards >= 2:
 		objective_label.text = "ЦЕЛЬ: вернитесь к поезду и нажмите E, чтобы починить двигатель."
 	else:
-		objective_label.text = "ЦЕЛЬ: найдите на станции 2 металла и 2 осколка Эха.\nОсколки видны только в слое Эха (Q)."
+		objective_label.text = "ЦЕЛЬ: найдите 2 металла и 2 осколка Эха.\nОсколки видны только в слое Эха (Q)."
 
 func save_game() -> void:
-	var data := {"metal": metal, "fuel": fuel, "echo_shards": echo_shards, "echo_energy": echo_energy, "echo_active": echo_active, "repaired": repaired, "player_x": player.position.x, "player_y": player.position.y, "health": player.health, "taken": []}
+	if not is_instance_valid(player):
+		return
+	var taken: Array[bool] = []
 	for pickup in pickups:
-		data.taken.append(pickup.taken)
+		taken.append(bool(pickup["taken"]))
+	var data := {"metal": metal, "fuel": fuel, "echo_shards": echo_shards, "echo_energy": echo_energy, "echo_active": echo_active, "repaired": repaired, "player_x": player.position.x, "player_y": player.position.y, "health": player.health, "taken": taken}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
 		show_toast("Не удалось записать сохранение.")
@@ -376,9 +316,9 @@ func load_game() -> void:
 	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
 	if file == null:
 		return
-	var parsed = JSON.parse_string(file.get_as_text())
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	file.close()
-	if typeof(parsed) != TYPE_DICTIONARY:
+	if not parsed is Dictionary:
 		return
 	metal = int(parsed.get("metal", 0))
 	fuel = int(parsed.get("fuel", 3))
@@ -386,17 +326,16 @@ func load_game() -> void:
 	echo_energy = float(parsed.get("echo_energy", 100.0))
 	echo_active = bool(parsed.get("echo_active", false))
 	repaired = bool(parsed.get("repaired", false))
-	game_won = repaired
 	if is_instance_valid(player):
-		player.position = Vector2(float(parsed.get("player_x", TRAIN_X + 100)), float(parsed.get("player_y", 265)))
+		player.position = Vector2(float(parsed.get("player_x", TRAIN_X + 100.0)), float(parsed.get("player_y", 265.0)))
 		player.health = int(parsed.get("health", 100))
 	var taken: Array = parsed.get("taken", [])
 	for i in range(mini(taken.size(), pickups.size())):
-		if taken[i]:
-			pickups[i].taken = true
-			if is_instance_valid(pickups[i].node):
-				pickups[i].node.queue_free()
-	if is_instance_valid(hud):
+		if bool(taken[i]):
+			pickups[i]["taken"] = true
+			if is_instance_valid(pickups[i]["node"]):
+				pickups[i]["node"].queue_free()
+	if is_instance_valid(toast_label):
 		refresh_echo()
 		show_toast("Сохранение загружено.")
 
