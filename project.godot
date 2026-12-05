@@ -1,4 +1,4 @@
-; Godot project configuration. Open this folder in Godot 4.7 or newer.
+; ECHOES OF THE LAST - Godot 4.7 project
 config_version=5
 
 [application]
@@ -7,8 +7,10 @@ run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [display]
-window/size/viewport_width=1280
-window/size/viewport_height=720
+window/size/viewport_width=640
+window/size/viewport_height=360
+window/size/window_width_override=1280
+window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
@@ -18,10 +20,3 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 
 [input]
-move_left={"deadzone":0.5,"events":[{"physical_keycode":65,"type":"InputEventKey"},{"physical_keycode":4194311,"type":"InputEventKey"}]}
-move_right={"deadzone":0.5,"events":[{"physical_keycode":68,"type":"InputEventKey"},{"physical_keycode":4194312,"type":"InputEventKey"}]}
-move_up={"deadzone":0.5,"events":[{"physical_keycode":87,"type":"InputEventKey"},{"physical_keycode":4194318,"type":"InputEventKey"}]}
-move_down={"deadzone":0.5,"events":[{"physical_keycode":83,"type":"InputEventKey"},{"physical_keycode":4194322,"type":"InputEventKey"}]}
-interact={"deadzone":0.5,"events":[{"physical_keycode":69,"type":"InputEventKey"}]}
-echo_scan={"deadzone":0.5,"events":[{"physical_keycode":81,"type":"InputEventKey"}]}
-save={"deadzone":0.5,"events":[{"physical_keycode":4194305,"type":"InputEventKey"}]}

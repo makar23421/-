@@ -1,362 +1,363 @@
 extends Node2D
 
-const PlayerScript = preload("res://scripts/player.gd")
-const EnemyScript = preload("res://scripts/enemy.gd")
-const SAVE_PATH := "user://echoes_save.json"
-const TRAIN_X := -500.0
-const STATION_X := 520.0
+const SAVE_PATH = "user://echoes_save.json"
+const TRAIN_X = -500.0
+const STATION_X = 520.0
+const ECHO_COST = 20.0
 
-var echo_active := false
-var echo_energy := 100.0
-var metal := 0
-var fuel := 3
-var echo_shards := 0
-var repaired := false
-var player: CharacterBody2D
-var enemy: CharacterBody2D
-var status_label: Label
-var objective_label: Label
-var toast_label: Label
-var toast_time := 0.0
-var pickups: Array[Dictionary] = []
-var present_station: Node2D
-var echo_station: Node2D
-var present_bridge: Node2D
-var echo_bridge: Node2D
-var train_marker: Node2D
+var player: Node2D
+var camera: Camera2D
+var hud_status: Label
+var hud_objective: Label
+var hud_message: Label
+var echo_active = false
+var echo_energy = 100.0
+var health = 100
+var metal = 0
+var fuel = 3
+var shards = 0
+var repaired = false
+var enemy_position = Vector2(700.0, 280.0)
+var enemy_cooldown = 0.0
+var message_time = 0.0
+var pickups = []
+var snow = []
 
-func _ready() -> void:
-	create_world()
-	create_ui()
-	load_game()
-	refresh_echo()
-	show_toast("Последний маршрут. Найдите детали на станции.")
+func _ready():
+	_create_player()
+	_create_pickups()
+	_create_snow()
+	_create_hud()
+	_load_game(false)
+	_update_hud()
+	queue_redraw()
 
-func create_world() -> void:
-	var background := ColorRect.new()
-	background.position = Vector2(-1400, -500)
-	background.size = Vector2(3400, 1100)
-	background.color = Color("111725")
-	add_child(background)
-
-	for i in range(24):
-		var building := ColorRect.new()
-		building.position = Vector2(-1100 + i * 145, 85 - randf_range(0, 100))
-		building.size = Vector2(randf_range(55, 120), randf_range(120, 280))
-		building.color = Color("1b2433")
-		add_child(building)
-
-	var ground := ColorRect.new()
-	ground.position = Vector2(-1400, 300)
-	ground.size = Vector2(3400, 75)
-	ground.color = Color("303747")
-	add_child(ground)
-	for i in range(-10, 28):
-		var rail := ColorRect.new()
-		rail.position = Vector2(i * 128, 342)
-		rail.size = Vector2(94, 8)
-		rail.color = Color("72717a")
-		add_child(rail)
-
-	create_train()
-	create_station()
-	create_resources()
-	create_player()
-	create_enemy()
-	create_snow()
-
-func create_train() -> void:
-	for i in range(3):
-		var wagon := Node2D.new()
-		wagon.position = Vector2(TRAIN_X - 180 + i * 205, 255)
-		add_child(wagon)
-		add_visual(wagon, Vector2(-92, -54), Vector2(184, 104), Color("a9473d") if i == 0 else Color("405b70"))
-		add_visual(wagon, Vector2(-55, -34), Vector2(42, 30), Color("f6c875"))
-		for wheel_x in [-58.0, 54.0]:
-			add_visual(wagon, Vector2(wheel_x, 42), Vector2(28, 28), Color("151922"))
-	add_child(make_label("ПОСЛЕДНИЙ ПОЕЗД", Vector2(TRAIN_X - 240, 145), 18, Color("f6c875")))
-	train_marker = Node2D.new()
-	train_marker.position = Vector2(TRAIN_X, 280)
-	add_child(train_marker)
-
-func create_station() -> void:
-	present_station = Node2D.new()
-	present_station.position = Vector2(STATION_X, 170)
-	add_child(present_station)
-	add_visual(present_station, Vector2(-155, 0), Vector2(310, 130), Color("303a4a"))
-	add_visual(present_station, Vector2(-170, -18), Vector2(340, 24), Color("566174"))
-	present_station.add_child(make_label("СТАНЦИЯ 09", Vector2(-86, 24), 22, Color("d6d8d1")))
-
-	echo_station = Node2D.new()
-	echo_station.position = present_station.position
-	add_child(echo_station)
-	add_visual(echo_station, Vector2(-155, 0), Vector2(310, 130), Color(0.12, 0.55, 0.83, 0.38))
-	for i in range(4):
-		add_visual(echo_station, Vector2(-115 + i * 68, 46), Vector2(18, 54), Color(0.55, 0.88, 1.0, 0.75))
-	echo_station.add_child(make_label("ЭХО: 1987", Vector2(-74, 10), 18, Color("a9eaff")))
-
-	present_bridge = Node2D.new()
-	present_bridge.position = Vector2(990, 286)
-	add_child(present_bridge)
-	add_visual(present_bridge, Vector2(-125, -12), Vector2(250, 24), Color("38333b"))
-	present_bridge.add_child(make_label("МОСТ РАЗРУШЕН", Vector2(-92, -54), 14, Color("e59482")))
-	echo_bridge = Node2D.new()
-	echo_bridge.position = present_bridge.position
-	add_child(echo_bridge)
-	add_visual(echo_bridge, Vector2(-125, -12), Vector2(250, 24), Color("6fc6dc"))
-	echo_bridge.add_child(make_label("МОСТ В ПРОШЛОМ", Vector2(-84, -54), 14, Color("a9eaff")))
-
-func create_resources() -> void:
-	make_pickup("metal", Vector2(420, 285), "МЕТАЛЛ")
-	make_pickup("metal", Vector2(580, 285), "МЕТАЛЛ")
-	make_pickup("fuel", Vector2(650, 285), "ТОПЛИВО")
-	make_pickup("echo", Vector2(520, 265), "ОСКОЛОК ЭХА", true)
-	make_pickup("echo", Vector2(760, 265), "ОСКОЛОК ЭХА", true)
-
-func make_pickup(kind: String, at: Vector2, caption: String, echo_only := false) -> void:
-	var item := Node2D.new()
-	item.position = at
-	var color := Color("f0b858") if kind == "metal" else (Color("ec7651") if kind == "fuel" else Color("76ddff"))
-	add_visual(item, Vector2(-11, -11), Vector2(22, 22), color)
-	item.add_child(make_label(caption, Vector2(-35, -38), 11, color))
-	add_child(item)
-	pickups.append({"node": item, "kind": kind, "echo_only": echo_only, "taken": false})
-
-func create_player() -> void:
-	player = CharacterBody2D.new()
-	player.set_script(PlayerScript)
-	player.position = Vector2(TRAIN_X + 100, 265)
-	var shape := CollisionShape2D.new()
-	var capsule := RectangleShape2D.new()
-	capsule.size = Vector2(22, 38)
-	shape.shape = capsule
-	player.add_child(shape)
-	add_visual(player, Vector2(-11, -20), Vector2(22, 38), Color("d5b18a"))
-	add_visual(player, Vector2(-11, -4), Vector2(22, 8), Color("bc594c"))
-	var camera := Camera2D.new()
+func _create_player():
+	player = Node2D.new()
+	player.name = "Player"
+	player.position = Vector2(TRAIN_X + 100.0, 280.0)
+	add_child(player)
+	camera = Camera2D.new()
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 5.0
-	camera.limit_left = -1350
-	camera.limit_right = 1950
-	camera.limit_top = -350
-	camera.limit_bottom = 600
+	camera.limit_left = -1150
+	camera.limit_right = 1600
+	camera.limit_top = -100
+	camera.limit_bottom = 430
 	player.add_child(camera)
-	add_child(player)
+	camera.make_current()
 
-func create_enemy() -> void:
-	enemy = CharacterBody2D.new()
-	enemy.set_script(EnemyScript)
-	enemy.position = Vector2(680, 265)
-	enemy.target = player
-	var shape := CollisionShape2D.new()
-	var rect := RectangleShape2D.new()
-	rect.size = Vector2(28, 44)
-	shape.shape = rect
-	enemy.add_child(shape)
-	add_visual(enemy, Vector2(-14, -22), Vector2(28, 44), Color("a9304a"))
-	add_visual(enemy, Vector2(-7, -13), Vector2(14, 5), Color("ffcad0"))
-	add_child(enemy)
+func _create_pickups():
+	pickups = [
+		{"kind": "metal", "position": Vector2(420.0, 280.0), "taken": false},
+		{"kind": "metal", "position": Vector2(580.0, 280.0), "taken": false},
+		{"kind": "fuel", "position": Vector2(650.0, 280.0), "taken": false},
+		{"kind": "shard", "position": Vector2(520.0, 280.0), "taken": false},
+		{"kind": "shard", "position": Vector2(760.0, 280.0), "taken": false}
+	]
 
-func create_snow() -> void:
-	for i in range(60):
-		var flake := ColorRect.new()
-		flake.name = "snow_%d" % i
-		flake.size = Vector2(3, 3)
-		flake.position = Vector2(randf_range(-1200, 1700), randf_range(-250, 450))
-		flake.color = Color(0.85, 0.92, 1.0, 0.75)
-		add_child(flake)
+func _create_snow():
+	for index in range(65):
+		snow.append(Vector2(randf_range(-1000.0, 1500.0), randf_range(-100.0, 380.0)))
 
-func create_ui() -> void:
-	var hud := CanvasLayer.new()
-	add_child(hud)
-	var panel := ColorRect.new()
-	panel.position = Vector2(16, 16)
-	panel.size = Vector2(360, 132)
-	panel.color = Color(0.035, 0.055, 0.09, 0.88)
-	hud.add_child(panel)
-	status_label = Label.new()
-	status_label.position = Vector2(30, 25)
-	status_label.add_theme_font_size_override("font_size", 17)
-	hud.add_child(status_label)
-	objective_label = Label.new()
-	objective_label.position = Vector2(30, 160)
-	objective_label.add_theme_font_size_override("font_size", 17)
-	hud.add_child(objective_label)
-	var controls := Label.new()
-	controls.position = Vector2(20, 650)
-	controls.text = "WASD — движение   E — действие   Q — Эхо   F5 — сохранить   F9 — загрузить"
-	controls.add_theme_font_size_override("font_size", 15)
-	hud.add_child(controls)
-	toast_label = Label.new()
-	toast_label.position = Vector2(400, 30)
-	toast_label.add_theme_font_size_override("font_size", 20)
-	toast_label.add_theme_color_override("font_color", Color("ffe5ad"))
-	hud.add_child(toast_label)
+func _create_hud():
+	var layer = CanvasLayer.new()
+	layer.name = "HUD"
+	add_child(layer)
+	var panel = ColorRect.new()
+	panel.position = Vector2(12.0, 12.0)
+	panel.size = Vector2(355.0, 112.0)
+	panel.color = Color(0.025, 0.045, 0.075, 0.92)
+	layer.add_child(panel)
+	hud_status = Label.new()
+	hud_status.position = Vector2(25.0, 20.0)
+	hud_status.add_theme_font_size_override("font_size", 17)
+	hud_status.add_theme_color_override("font_color", Color(0.86, 0.93, 1.0))
+	layer.add_child(hud_status)
+	hud_objective = Label.new()
+	hud_objective.position = Vector2(25.0, 136.0)
+	hud_objective.add_theme_font_size_override("font_size", 16)
+	hud_objective.add_theme_color_override("font_color", Color(1.0, 0.83, 0.53))
+	layer.add_child(hud_objective)
+	var controls = Label.new()
+	controls.position = Vector2(16.0, 330.0)
+	controls.text = "WASD / arrows: move     E: interact     Q: Echo     F5: save     F9: load"
+	controls.add_theme_font_size_override("font_size", 13)
+	controls.add_theme_color_override("font_color", Color(0.82, 0.88, 0.98))
+	layer.add_child(controls)
+	hud_message = Label.new()
+	hud_message.position = Vector2(390.0, 24.0)
+	hud_message.size = Vector2(700.0, 64.0)
+	hud_message.add_theme_font_size_override("font_size", 20)
+	hud_message.add_theme_color_override("font_color", Color(1.0, 0.89, 0.65))
+	layer.add_child(hud_message)
 
-func _process(delta: float) -> void:
-	echo_energy = minf(100.0, echo_energy + delta * 2.0)
-	if toast_time > 0.0:
-		toast_time -= delta
-		if toast_time <= 0.0:
-			toast_label.text = ""
-	for child in get_children():
-		if child is ColorRect and child.name.begins_with("snow_"):
-			child.position.y += 25.0 * delta
-			child.position.x += sin(Time.get_ticks_msec() * 0.001 + child.position.y) * 7.0 * delta
-			if child.position.y > 480.0:
-				child.position.y = -250.0
-	update_hud()
-
-func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("echo_scan"):
-		toggle_echo()
-	elif event.is_action_pressed("interact"):
-		interact()
-	elif event.is_action_pressed("save"):
-		save_game()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
-		load_game()
-
-func interact() -> void:
+func _process(delta):
 	if not is_instance_valid(player):
 		return
-	var nearest: Dictionary = {}
-	var nearest_distance := 58.0
-	for pickup in pickups:
-		if pickup["taken"] or not is_instance_valid(pickup["node"]):
+	var direction = Vector2.ZERO
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		direction.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		direction.x += 1.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		direction.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		direction.y += 1.0
+	if direction.length() > 1.0:
+		direction = direction.normalized()
+	player.position += direction * 185.0 * delta
+	player.position.x = clampf(player.position.x, -1100.0, 1500.0)
+	player.position.y = clampf(player.position.y, 205.0, 310.0)
+	echo_energy = minf(100.0, echo_energy + delta * 1.8)
+	message_time = maxf(0.0, message_time - delta)
+	if message_time == 0.0 and is_instance_valid(hud_message):
+		hud_message.text = ""
+	_update_enemy(delta)
+	_update_snow(delta)
+	_update_hud()
+	queue_redraw()
+
+func _update_enemy(delta):
+	enemy_cooldown = maxf(0.0, enemy_cooldown - delta)
+	if not echo_active or repaired:
+		return
+	var offset = player.position - enemy_position
+	if offset.length() > 35.0:
+		enemy_position += offset.normalized() * 62.0 * delta
+	elif enemy_cooldown <= 0.0:
+		enemy_cooldown = 1.0
+		health = maxi(0, health - 10)
+		_show_message("Повторитель настиг вас! Здоровье -10.")
+		if health <= 0:
+			health = 100
+			player.position = Vector2(TRAIN_X + 100.0, 280.0)
+			_show_message("Вы очнулись у поезда. Эхо отступило.")
+
+func _update_snow(delta):
+	for index in range(snow.size()):
+		var flake = snow[index]
+		flake.y += 25.0 * delta
+		flake.x += sin(Time.get_ticks_msec() * 0.001 + float(index)) * 5.0 * delta
+		if flake.y > 400.0:
+			flake.y = -80.0
+		snow[index] = flake
+
+func _input(event):
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_Q:
+			_toggle_echo()
+		elif event.keycode == KEY_E:
+			_interact()
+		elif event.keycode == KEY_F5:
+			_save_game()
+		elif event.keycode == KEY_F9:
+			_load_game(true)
+
+func _toggle_echo():
+	if echo_energy < ECHO_COST:
+		_show_message("Недостаточно энергии Эха.")
+		return
+	echo_energy -= ECHO_COST
+	echo_active = not echo_active
+	_show_message("Временной слой: " + ("ЭХО" if echo_active else "НАСТОЯЩЕЕ"))
+
+func _interact():
+	var nearest_index = -1
+	var nearest_distance = 56.0
+	for index in range(pickups.size()):
+		var item = pickups[index]
+		if item["taken"]:
 			continue
-		if pickup["echo_only"] and not echo_active:
+		if item["kind"] == "shard" and not echo_active:
 			continue
-		var distance: float = player.global_position.distance_to(pickup["node"].global_position)
+		var distance = player.position.distance_to(item["position"])
 		if distance < nearest_distance:
 			nearest_distance = distance
-			nearest = pickup
-	if not nearest.is_empty():
-		collect_pickup(nearest)
-		return
-	if player.global_position.distance_to(train_marker.global_position) < 115.0:
-		if repaired:
-			show_toast("Двигатель восстановлен. Это конец демоверсии.")
-		elif metal >= 2 and echo_shards >= 2:
-			metal -= 2
-		repaired = true
-			show_toast("Двигатель восстановлен. Сигнал зовёт дальше… Демоверсия пройдена!")
-		else:
-			show_toast("Для ремонта нужны 2 металла и 2 осколка Эха.")
-		return
-	show_toast("Ищите предметы у станции. Осколки видны в слое Эха.")
-
-func collect_pickup(pickup: Dictionary) -> void:
-	pickup["taken"] = true
-	pickup["node"].queue_free()
-	match pickup["kind"]:
-		"metal":
+			nearest_index = index
+	if nearest_index >= 0:
+		var item = pickups[nearest_index]
+		item["taken"] = true
+		pickups[nearest_index] = item
+		if item["kind"] == "metal":
 			metal += 1
-			show_toast("Металл получен.")
-		"fuel":
+			_show_message("Металлолом добавлен в инвентарь.")
+		elif item["kind"] == "fuel":
 			fuel += 1
-			show_toast("Топливо получено.")
-		"echo":
-			echo_shards += 1
-			echo_energy = minf(100.0, echo_energy + 30.0)
-			show_toast("Осколок Эха. Его голос звучит знакомо…")
-
-func toggle_echo() -> void:
-	if echo_energy < 20.0:
-		show_toast("Недостаточно энергии Эха.")
+			_show_message("Топливо добавлено в запас.")
+		else:
+			shards += 1
+			echo_energy = minf(100.0, echo_energy + 25.0)
+			_show_message("Осколок Эха собран.")
 		return
-	echo_energy -= 20.0
-	echo_active = not echo_active
-	refresh_echo()
-	show_toast("Временной слой: " + ("ЭХО" if echo_active else "НАСТОЯЩЕЕ"))
-
-func refresh_echo() -> void:
-	if is_instance_valid(present_station):
-		present_station.visible = not echo_active
-		echo_station.visible = echo_active
-		present_bridge.visible = not echo_active
-		echo_bridge.visible = echo_active
-	if is_instance_valid(enemy):
-		enemy.visible = echo_active
-		enemy.set_physics_process(echo_active)
-	for pickup in pickups:
-		if pickup["taken"] or not is_instance_valid(pickup["node"]):
-			continue
-		pickup["node"].visible = not pickup["echo_only"] or echo_active
-
-func update_hud() -> void:
-	if not is_instance_valid(player):
-		return
-	status_label.text = "ЭХО: %s    ЭНЕРГИЯ: %d%%\nЗДОРОВЬЕ: %d    МЕТАЛЛ: %d\nОСКОЛКИ: %d/2    ТОПЛИВО: %d" % ["АКТИВНО" if echo_active else "НАСТОЯЩЕЕ", int(echo_energy), player.health, metal, echo_shards, fuel]
-	if repaired:
-		objective_label.text = "ГЛАВА 1 ЗАВЕРШЕНА\nНажмите E у поезда."
-	elif metal >= 2 and echo_shards >= 2:
-		objective_label.text = "ЦЕЛЬ: вернитесь к поезду и нажмите E, чтобы починить двигатель."
+	if player.position.distance_to(Vector2(TRAIN_X, 280.0)) < 145.0:
+		if repaired:
+			_show_message("Двигатель работает. Демоверсия завершена.")
+		elif metal >= 2 and shards >= 2:
+			metal -= 2
+			repaired = true
+			echo_active = false
+			_show_message("Двигатель восстановлен! Глава 1 завершена.")
+		else:
+			_show_message("Нужны 2 металла и 2 осколка Эха для ремонта.")
 	else:
-		objective_label.text = "ЦЕЛЬ: найдите 2 металла и 2 осколка Эха.\nОсколки видны только в слое Эха (Q)."
+		_show_message("Поблизости нет предметов для взаимодействия.")
 
-func save_game() -> void:
-	if not is_instance_valid(player):
+func _update_hud():
+	if not is_instance_valid(hud_status):
 		return
-	var taken: Array[bool] = []
-	for pickup in pickups:
-		taken.append(bool(pickup["taken"]))
-	var data := {"metal": metal, "fuel": fuel, "echo_shards": echo_shards, "echo_energy": echo_energy, "echo_active": echo_active, "repaired": repaired, "player_x": player.position.x, "player_y": player.position.y, "health": player.health, "taken": taken}
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	hud_status.text = "ЭХО: %s    ЭНЕРГИЯ: %d%%\nЗДОРОВЬЕ: %d    МЕТАЛЛ: %d\nОСКОЛКИ: %d/2    ТОПЛИВО: %d" % ["АКТИВНО" if echo_active else "НАСТОЯЩЕЕ", int(echo_energy), health, metal, shards, fuel]
+	if repaired:
+		hud_objective.text = "ГЛАВА 1 ЗАВЕРШЕНА\nНажмите E у поезда."
+	elif metal >= 2 and shards >= 2:
+		hud_objective.text = "ЦЕЛЬ: вернитесь к поезду и почините двигатель (E)."
+	else:
+		hud_objective.text = "ЦЕЛЬ: соберите 2 металла и 2 осколка Эха.\nОсколки появляются в режиме Эха (Q)."
+
+func _save_game():
+	var taken = []
+	for item in pickups:
+		taken.append(item["taken"])
+	var data = {"player_x": player.position.x, "player_y": player.position.y, "health": health, "metal": metal, "fuel": fuel, "shards": shards, "echo_energy": echo_energy, "echo_active": echo_active, "repaired": repaired, "taken": taken}
+	var file = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
-		show_toast("Не удалось записать сохранение.")
+		_show_message("Ошибка сохранения.")
 		return
 	file.store_string(JSON.stringify(data))
 	file.close()
-	show_toast("Игра сохранена.")
+	_show_message("Игра сохранена.")
 
-func load_game() -> void:
+func _load_game(show_notice):
 	if not FileAccess.file_exists(SAVE_PATH):
+		if show_notice:
+			_show_message("Сохранение не найдено.")
 		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var file = FileAccess.open(SAVE_PATH, FileAccess.READ)
 	if file == null:
+		_show_message("Не удалось открыть сохранение.")
 		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	var parsed = JSON.parse_string(file.get_as_text())
 	file.close()
-	if not parsed is Dictionary:
+	if typeof(parsed) != TYPE_DICTIONARY:
+		_show_message("Файл сохранения повреждён.")
 		return
+	player.position = Vector2(float(parsed.get("player_x", TRAIN_X + 100.0)), float(parsed.get("player_y", 280.0)))
+	health = int(parsed.get("health", 100))
 	metal = int(parsed.get("metal", 0))
 	fuel = int(parsed.get("fuel", 3))
-	echo_shards = int(parsed.get("echo_shards", 0))
+	shards = int(parsed.get("shards", 0))
 	echo_energy = float(parsed.get("echo_energy", 100.0))
 	echo_active = bool(parsed.get("echo_active", false))
 	repaired = bool(parsed.get("repaired", false))
-	if is_instance_valid(player):
-		player.position = Vector2(float(parsed.get("player_x", TRAIN_X + 100.0)), float(parsed.get("player_y", 265.0)))
-		player.health = int(parsed.get("health", 100))
-	var taken: Array = parsed.get("taken", [])
-	for i in range(mini(taken.size(), pickups.size())):
-		if bool(taken[i]):
-			pickups[i]["taken"] = true
-			if is_instance_valid(pickups[i]["node"]):
-				pickups[i]["node"].queue_free()
-	if is_instance_valid(toast_label):
-		refresh_echo()
-		show_toast("Сохранение загружено.")
+	var taken = parsed.get("taken", [])
+	for index in range(mini(taken.size(), pickups.size())):
+		var item = pickups[index]
+		item["taken"] = bool(taken[index])
+		pickups[index] = item
+	if show_notice:
+		_show_message("Сохранение загружено.")
 
-func show_toast(text: String) -> void:
-	if not is_instance_valid(toast_label):
+func _show_message(text):
+	if is_instance_valid(hud_message):
+		hud_message.text = text
+		message_time = 3.5
+
+func _draw():
+	# Cold twilight sky and layered ruined skyline.
+	draw_rect(Rect2(-1400.0, -500.0, 3400.0, 1000.0), Color("111725"))
+	for index in range(26):
+		var bx = -1150.0 + float(index) * 145.0
+		var bh = 115.0 + float((index * 47) % 150)
+		draw_rect(Rect2(bx, 300.0 - bh, 110.0, bh), Color("1b2433"))
+		for window_index in range(3):
+			if (index + window_index) % 3 == 0:
+				draw_rect(Rect2(bx + 18.0 + float(window_index) * 27.0, 220.0 - float(window_index) * 24.0, 8.0, 10.0), Color(0.73, 0.63, 0.40, 0.55))
+	draw_rect(Rect2(-1400.0, 300.0, 3400.0, 90.0), Color("303747"))
+	for rail_index in range(-12, 30):
+		draw_rect(Rect2(float(rail_index) * 128.0, 342.0, 94.0, 8.0), Color("72717a"))
+	# Track sleepers.
+	for sleeper_index in range(-30, 70):
+		draw_rect(Rect2(float(sleeper_index) * 40.0, 335.0, 7.0, 21.0), Color("242936"))
+	_draw_train()
+	_draw_station()
+	_draw_pickups()
+	_draw_enemy()
+	_draw_player()
+	for flake in snow:
+		draw_rect(Rect2(flake.x, flake.y, 3.0, 3.0), Color(0.84, 0.91, 1.0, 0.72))
+
+func _draw_train():
+	for index in range(3):
+		var x = TRAIN_X - 180.0 + float(index) * 205.0
+		var body_color = Color("a9473d") if index == 0 else Color("405b70")
+		draw_rect(Rect2(x - 92.0, 201.0, 184.0, 104.0), body_color)
+		draw_rect(Rect2(x - 72.0, 215.0, 42.0, 30.0), Color("f6c875"))
+		draw_rect(Rect2(x - 92.0, 196.0, 184.0, 8.0), Color("202b38"))
+		draw_rect(Rect2(x - 58.0, 297.0, 28.0, 28.0), Color("151922"))
+		draw_rect(Rect2(x + 26.0, 297.0, 28.0, 28.0), Color("151922"))
+		draw_rect(Rect2(x - 58.0, 305.0, 28.0, 7.0), Color("616a75"))
+		draw_rect(Rect2(x + 26.0, 305.0, 28.0, 7.0), Color("616a75"))
+	# warm headlamp glow
+	draw_rect(Rect2(TRAIN_X - 370.0, 245.0, 12.0, 22.0), Color("ffd787"))
+
+func _draw_station():
+	if echo_active:
+		draw_rect(Rect2(STATION_X - 170.0, 150.0, 340.0, 140.0), Color(0.10, 0.38, 0.58, 0.62))
+		draw_rect(Rect2(STATION_X - 180.0, 143.0, 360.0, 15.0), Color("66c7df"))
+		for ghost_index in range(4):
+			var gx = STATION_X - 112.0 + float(ghost_index) * 63.0
+			draw_rect(Rect2(gx, 218.0, 16.0, 52.0), Color(0.56, 0.88, 1.0, 0.72))
+			draw_rect(Rect2(gx - 3.0, 208.0, 22.0, 15.0), Color(0.56, 0.88, 1.0, 0.72))
+		_draw_text("ECHO 1987", Vector2(STATION_X - 55.0, 185.0), 16, Color("b9eeff"))
+	else:
+		draw_rect(Rect2(STATION_X - 155.0, 170.0, 310.0, 130.0), Color("303a4a"))
+		draw_rect(Rect2(STATION_X - 170.0, 152.0, 340.0, 24.0), Color("566174"))
+		draw_rect(Rect2(STATION_X - 140.0, 188.0, 45.0, 54.0), Color("f4c572"))
+		_draw_text("STATION 09", Vector2(STATION_X - 70.0, 207.0), 18, Color("d6d8d1"))
+	# Time bridge: intact in Echo, broken in the present.
+	if echo_active:
+		draw_rect(Rect2(865.0, 274.0, 250.0, 16.0), Color("6fc6dc"))
+		for post_index in range(5):
+			draw_rect(Rect2(870.0 + float(post_index) * 57.0, 265.0, 6.0, 28.0), Color("a9eaff"))
+	else:
+		draw_rect(Rect2(865.0, 274.0, 95.0, 16.0), Color("49424a"))
+		draw_rect(Rect2(1020.0, 274.0, 95.0, 16.0), Color("49424a"))
+
+func _draw_pickups():
+	for item in pickups:
+		if item["taken"]:
+			continue
+		var kind = item["kind"]
+		if kind == "shard" and not echo_active:
+			continue
+		var p = item["position"]
+		var color = Color("f0b858")
+		if kind == "fuel":
+			color = Color("ec7651")
+		elif kind == "shard":
+			color = Color("76ddff")
+		draw_rect(Rect2(p.x - 10.0, p.y - 10.0, 20.0, 20.0), color)
+		draw_rect(Rect2(p.x - 4.0, p.y - 4.0, 8.0, 8.0), Color(1.0, 1.0, 1.0, 0.75))
+
+func _draw_enemy():
+	if not echo_active or repaired:
 		return
-	toast_label.text = text
-	toast_time = 4.0
+	draw_rect(Rect2(enemy_position.x - 14.0, enemy_position.y - 23.0, 28.0, 46.0), Color("8e2944"))
+	draw_rect(Rect2(enemy_position.x - 10.0, enemy_position.y - 20.0, 20.0, 13.0), Color("b95066"))
+	draw_rect(Rect2(enemy_position.x - 7.0, enemy_position.y - 12.0, 14.0, 5.0), Color("ffcad0"))
+	draw_rect(Rect2(enemy_position.x - 18.0, enemy_position.y + 21.0, 36.0, 5.0), Color(0.5, 0.12, 0.28, 0.35))
 
-func add_visual(parent: Node, pos: Vector2, dimensions: Vector2, color: Color) -> ColorRect:
-	var rect := ColorRect.new()
-	rect.position = pos
-	rect.size = dimensions
-	rect.color = color
-	parent.add_child(rect)
-	return rect
+func _draw_player():
+	var p = player.position
+	draw_rect(Rect2(p.x - 11.0, p.y - 20.0, 22.0, 38.0), Color("d5b18a"))
+	draw_rect(Rect2(p.x - 12.0, p.y - 23.0, 24.0, 10.0), Color("30313c"))
+	draw_rect(Rect2(p.x - 11.0, p.y - 4.0, 22.0, 8.0), Color("bc594c"))
+	draw_rect(Rect2(p.x - 7.0, p.y - 15.0, 3.0, 3.0), Color("25242b"))
+	draw_rect(Rect2(p.x + 3.0, p.y - 15.0, 3.0, 3.0), Color("25242b"))
+	draw_rect(Rect2(p.x - 8.0, p.y + 18.0, 7.0, 7.0), Color("242936"))
+	draw_rect(Rect2(p.x + 2.0, p.y + 18.0, 7.0, 7.0), Color("242936"))
 
-func make_label(text: String, pos: Vector2, size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.position = pos
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	return label
+func _draw_text(text, position, size, color):
+	var font = ThemeDB.fallback_font
+	if font != null:
+		draw_string(font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, color)
